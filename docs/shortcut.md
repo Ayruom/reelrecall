@@ -16,3 +16,5 @@ Test from a terminal with HOST, SHORTCUT_SECRET and REEL_URL set in the shell. T
 curl -sS "$HOST/api/data" -H "Authorization: Bearer $SHORTCUT_SECRET" \
   -H 'Content-Type: application/json' --data "{\"url\":\"$REEL_URL\"}"
 ```
+
+For production, set SHORTCUT_SECRET_SHA256 to the SHA-256 hex digest of the exact token without any trailing newline or Bearer prefix. Leave SHORTCUT_SECRET unset on the server. The digest takes precedence. Only the private Shortcut should store the original random token.

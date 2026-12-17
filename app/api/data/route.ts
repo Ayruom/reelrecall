@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -59,7 +60,15 @@ export async function POST(req: NextRequest) {
     const url = env.NEXT_PUBLIC_SUPABASE_URL;
     const token = req.headers.get("authorization")?.replace(/^Bearer /, "");
     const shortcut =
-      !!token && token === env.SHORTCUT_SECRET && token.length >= 32;
+      !!token &&
+      token.length >= 32 &&
+      (env.SHORTCUT_SECRET_SHA256
+        ? /^[a-f0-9]{64}$/i.test(env.SHORTCUT_SECRET_SHA256) &&
+          timingSafeEqual(
+            createHash("sha256").update(token).digest(),
+            Buffer.from(env.SHORTCUT_SECRET_SHA256, "hex"),
+          )
+        : token === env.SHORTCUT_SECRET);
     if (
       !req.headers.get("content-type")?.startsWith("application/json") ||
       (!shortcut &&

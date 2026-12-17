@@ -123,34 +123,43 @@ it("rejects a missing session on configured deployments", async () => {
     vi.unstubAllEnvs();
   }
 });
-it("limits a valid shortcut to capture under the configured owner", async () => {
-  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
-  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test");
-  vi.stubEnv("SHORTCUT_USER_ID", "owner");
-  vi.stubEnv("SHORTCUT_SECRET", "a".repeat(48));
-  const mock = vi.fn(
-    async (_url: string, options: RequestInit) =>
-      new Response(null, { status: 201 }),
-  );
-  vi.stubGlobal("fetch", mock);
-  try {
-    const response = await POST(
-      new NextRequest("https://app.test/api/data", {
-        method: "POST",
-        headers: {
-          authorization: "Bearer " + "a".repeat(48),
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ op: "erase", user_id: "attacker", url }),
-      }),
+it.each([true, false])(
+  "limits shortcut to capture under owner (hashed %s)",
+  async (hashed) => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test");
+    vi.stubEnv("SHORTCUT_USER_ID", "owner");
+    vi.stubEnv("SHORTCUT_SECRET", hashed ? undefined : "a".repeat(48));
+    vi.stubEnv(
+      "SHORTCUT_SECRET_SHA256",
+      hashed
+        ? "97daac0ee9998dfcad6c9c0970da5ca411c86233a944c25b47566f6a7bc1ddd5"
+        : undefined,
     );
-    expect(response.status).toBe(200);
-    expect(mock.mock.calls[0][0].toString()).toContain("content_items");
-    expect(JSON.parse(mock.mock.calls[0][1].body as string).user_id).toBe(
-      "owner",
+    const mock = vi.fn(
+      async (_url: string, options: RequestInit) =>
+        new Response(null, { status: 201 }),
     );
-  } finally {
-    vi.unstubAllGlobals();
-    vi.unstubAllEnvs();
-  }
-});
+    vi.stubGlobal("fetch", mock);
+    try {
+      const response = await POST(
+        new NextRequest("https://app.test/api/data", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + "a".repeat(48),
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({ op: "erase", user_id: "attacker", url }),
+        }),
+      );
+      expect(response.status).toBe(200);
+      expect(mock.mock.calls[0][0].toString()).toContain("content_items");
+      expect(JSON.parse(mock.mock.calls[0][1].body as string).user_id).toBe(
+        "owner",
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  },
+);
