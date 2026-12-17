@@ -1,0 +1,1 @@
+Warm ivory canvas, evergreen ink and actions, pale sage feature panel, serif editorial headlines and DM Sans controls. One generous food photograph opposite the daily pick. Horizontal desktop navigation, compact mobile dock. Use consistent line icons, visible focus, and quiet separators. Preserve hierarchy in dark mode.

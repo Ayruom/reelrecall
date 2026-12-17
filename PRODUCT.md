@@ -1,0 +1,1 @@
+ReelRecall helps people who save reels on iPhone revisit one useful item and act on it. First outcome is cooking a forgotten recipe. Preserve source and uncertainty. Assume short sessions while cooking and longer desktop sessions for organizing. Web first, accessible by keyboard and touch.

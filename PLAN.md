@@ -1,0 +1,4 @@
+- [x] Universal data, storage, capture and processing
+- [x] Ranking, reminders, imports
+- [x] Responsive demo, library and account screens
+- [x] Database and browser tests, audit, deployment and Shortcut guide

@@ -1,0 +1,18 @@
+# Save to ReelRecall on iPhone
+
+Use a configured HTTPS installation. The local demo runs on the Mac's loopback address, which an iPhone cannot reach. Sign in on the web first. Set SHORTCUT_USER_ID to that user's Supabase Auth UUID. Generate a dedicated secret with openssl rand -hex 32 and store it as SHORTCUT_SECRET on the server. Redeploy after setting secrets. This setup supports one Shortcut owner per installation.
+
+1. In Shortcuts create Save to ReelRecall. In Details enable Show in Share Sheet and accept URLs and text.
+2. Add Get URLs from Input and Get First Item from List. If there is no URL, show an alert and stop.
+3. Optionally use Ask for Input for a caption. Keep the first URL in a separate variable.
+4. Add Get Contents of URL targeting https://YOUR-HOST/api/data. Select POST and JSON. Set Authorization to Bearer followed by a space and the dedicated secret. Send the first URL as the text field url. Optionally include notes and category, such as Recipes. Omit category for Other. Do not include a privileged database key.
+5. Convert the response to a dictionary. If error exists, show its value and stop. If id is absent, show a failure and stop. Otherwise show Saved.
+6. Optionally use Adjust Date to add one day to Current Date. Add New Reminder named Revisit my saved reel with the original URL in Notes and an alert at that date. Allow Reminders access. Apple alerts remain independent of web snoozes and completion.
+7. Share a reel from Instagram. Check Library after refreshing and share again to verify Duplicate link. Edit the entry to add notes or request AI processing. Rotate the secret if the shortcut is shared or the phone is lost.
+
+Test from a terminal with HOST, SHORTCUT_SECRET and REEL_URL set in the shell. This creates a save.
+
+```sh
+curl -sS "$HOST/api/data" -H "Authorization: Bearer $SHORTCUT_SECRET" \
+  -H 'Content-Type: application/json' --data "{\"url\":\"$REEL_URL\"}"
+```

@@ -1,0 +1,156 @@
+import { it, expect, vi } from "vitest";
+import {
+  create,
+  defaults,
+  instagram,
+  recipe,
+  preview,
+  ranked,
+  score,
+  nextReminder,
+  matches,
+  preferences,
+} from "../lib/core";
+import { GenericProcessor, openAI } from "../lib/ai";
+const url = "https://www.instagram.com/reel/abc/?igsh=xyz";
+const item = create(
+  {
+    url,
+    notes: "Feta pasta",
+    category: "Recipes",
+    details: { prep: "5", cook: "15" },
+  },
+  "test",
+);
+it("normalizes posts and reels", () =>
+  expect(instagram.parse(url)).toEqual(
+    instagram.parse("https://instagram.com/p/abc"),
+  ));
+it.each([
+  "http://instagram.com/p/X",
+  "https://instagram.com.evil.com/p/X",
+  "javascript:alert(1)",
+  "https://127.0.0.1/p/X",
+])("rejects %s", (v) => expect(() => create({ url: v }, "test")).toThrow());
+it("validates imports and deduplicates", () => {
+  const row = (href: string) => ({ string_map_data: { "Saved on": { href } } });
+  expect(
+    preview(
+      {
+        saved_saved_media: [
+          row(url),
+          row(url + "a"),
+          {},
+          row(url.replace("abc", "xyz")),
+        ],
+      },
+      [item],
+    ),
+  ).toEqual({ links: [url.replace("abc", "xyz")], duplicates: 2, invalid: 1 });
+  expect(() => preview([], [])).toThrow();
+});
+it("validates recipe shape", () =>
+  expect(() => recipe.parse({ ingredients: 1 })).toThrow());
+it("classifies through provider", async () =>
+  expect(
+    (
+      await new GenericProcessor({
+        run: async () => ({
+          category: "Travel",
+          tags: [],
+          title: "Weekend",
+          creator: null,
+          summary: null,
+        }),
+      }).process("Weekend")
+    ).category,
+  ).toBe("Travel"));
+it("fails closed on missing credentials", async () => {
+  vi.stubEnv("OPENAI_API_KEY", "");
+  await expect(openAI.run("notes")).rejects.toThrow();
+  vi.unstubAllEnvs();
+});
+it("rejects bad provider output", async () => {
+  await expect(
+    new GenericProcessor({ run: async () => ({ category: "bad" }) }).process(
+      "notes",
+    ),
+  ).rejects.toThrow();
+});
+it("searches case-insensitively", () =>
+  expect(matches(item, "FETA")).toBe(true));
+it("weights a forgotten quick recipe", () =>
+  expect(score(item, defaults, item.created + 31 * 86400000, 18)).toBe(100));
+it("filters completed and dismissed", () =>
+  expect(
+    ranked(
+      [
+        { ...item, status: "Completed" },
+        { ...item, until: Date.now() + 99999 },
+        item,
+      ],
+      defaults,
+    ),
+  ).toEqual([item]));
+it("schedules on Mondays", () => {
+  expect(
+    nextReminder(
+      { ...preferences.parse(defaults), frequency: "Weekly" },
+      new Date(2026, 11, 17),
+    ),
+  ).toEqual(new Date(2026, 11, 21, 18));
+});
+
+import { NextRequest } from "next/server";
+import { POST } from "../app/api/data/route";
+it("rejects a missing session on configured deployments", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test");
+  try {
+    const response = await POST(
+      new NextRequest("https://app.test/api/data", {
+        method: "POST",
+        headers: {
+          host: "app.test",
+          origin: "https://app.test",
+          "content-type": "application/json",
+        },
+        body: '{"op":"list"}',
+      }),
+    );
+    expect(response.status).toBe(401);
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+it("limits a valid shortcut to capture under the configured owner", async () => {
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.invalid");
+  vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test");
+  vi.stubEnv("SHORTCUT_USER_ID", "owner");
+  vi.stubEnv("SHORTCUT_SECRET", "a".repeat(48));
+  const mock = vi.fn(
+    async (_url: string, options: RequestInit) =>
+      new Response(null, { status: 201 }),
+  );
+  vi.stubGlobal("fetch", mock);
+  try {
+    const response = await POST(
+      new NextRequest("https://app.test/api/data", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + "a".repeat(48),
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({ op: "erase", user_id: "attacker", url }),
+      }),
+    );
+    expect(response.status).toBe(200);
+    expect(mock.mock.calls[0][0].toString()).toContain("content_items");
+    expect(JSON.parse(mock.mock.calls[0][1].body as string).user_id).toBe(
+      "owner",
+    );
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  }
+});
