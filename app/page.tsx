@@ -82,11 +82,15 @@ function Form({
   item?: Item;
   submit: (data: Draft, ai: boolean) => void;
 }) {
+  const [notes, setNotes] = useState(item?.notes || "");
+  const [reading, read] = useState(false);
+  const [notice, report] = useState("");
   const [cat, set] = useState<string>(item?.category || "Other");
   return (
     <form
       onSubmit={(e) => {
         e.preventDefault();
+        if (reading || notes.length > 8000) return;
         const f = new FormData(e.currentTarget),
           v = (k: string) => String(f.get(k) || "").trim();
         submit(
@@ -126,8 +130,80 @@ function Form({
       </label>
       <label>
         Caption or notes
-        <textarea name="notes" defaultValue={item?.notes} />
+        <textarea
+          name="notes"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          maxLength={8000}
+          placeholder="Paste the recipe caption here"
+        />
       </label>
+      <details>
+        <summary>Read recipe from screenshots</summary>
+        <p>
+          Choose cropped English captions in recipe order. Images stay on this
+          device. Check the text before saving.
+        </p>
+        <label>
+          Caption images
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            multiple
+            disabled={reading}
+            onChange={async (e) => {
+              const files = Array.from(e.target.files || []);
+              e.target.value = "";
+              if (!files.length) return;
+              if (files.length > 5 || files.some((f) => f.size > 12000000)) {
+                report("Choose up to five images under 12 MB each.");
+                return;
+              }
+              read(true);
+              report("Loading text recognition…");
+              try {
+                const { createWorker } = await import("tesseract.js");
+                const root = location.origin + "/ocr";
+                const worker = await createWorker("eng", 1, {
+                  workerPath: root + "/worker.min.js",
+                  corePath: root + "/tesseract-core-lstm.wasm.js",
+                  langPath: root,
+                });
+                try {
+                  let result = "";
+                  for (const [k, file] of files.entries()) {
+                    report(
+                      "Reading image " + (k + 1) + " of " + files.length + "…",
+                    );
+                    result += (await worker.recognize(file)).data.text + "\n";
+                  }
+                  if (!result.trim()) throw Error();
+                  setNotes((old) => (old + "\n" + result).trim());
+                  report(
+                    "Text added to the caption. Check quantities and units.",
+                  );
+                } finally {
+                  await worker.terminate();
+                }
+              } catch {
+                report(
+                  "Couldn’t read the image. Try a clearer crop or paste the caption.",
+                );
+              } finally {
+                read(false);
+              }
+            }}
+          />
+        </label>
+        <div role="status">{notice}</div>
+      </details>
+      <p>
+        Saving fills missing recipe fields from your caption. Check any
+        extracted details before cooking.
+      </p>
+      {notes.length > 8000 && (
+        <p role="alert">Shorten the caption to 8,000 characters.</p>
+      )}
       <label>
         Title
         <input name="title" defaultValue={item?.title} />
@@ -181,7 +257,7 @@ function Form({
             </label>
           ))}
       </details>
-      <button className="primary">
+      <button className="primary" disabled={reading || notes.length > 8000}>
         {item ? "Save changes" : "Save to library"}
       </button>
     </form>

@@ -1,3 +1,4 @@
+import { extract, sharedInput } from "../../../lib/capture";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
@@ -56,6 +57,30 @@ async function local<T>(fn: (s: State) => T) {
   return task;
 }
 export async function POST(req: NextRequest) {
+  const plain = req.nextUrl.searchParams.get("reply") === "text";
+  const response = await handle(req, plain);
+  if (!plain) return response;
+  const result = await response.json();
+  if (result.error === "Duplicate link")
+    return new Response("Already saved to ReelRecall ✓");
+  if (result.error)
+    return new Response(
+      response.status === 401
+        ? "ReelRecall needs a new Shortcut key."
+        : "Couldn’t save. Share an Instagram reel or post link.",
+    );
+  return new Response(
+    result.category === "Recipes"
+      ? "Saved to ReelRecall ✓" +
+          (result.title === "Untitled reel" ? "" : " " + result.title) +
+          (result.details?.ingredients && result.details?.steps
+            ? " · Review recipe"
+            : " · Recipe incomplete")
+      : "Saved to ReelRecall ✓" +
+          (result.notes ? "" : " Open Edit to add a caption or screenshot."),
+  );
+}
+async function handle(req: NextRequest, plain: boolean) {
   try {
     const url = env.NEXT_PUBLIC_SUPABASE_URL;
     const token = req.headers.get("authorization")?.replace(/^Bearer /, "");
@@ -69,6 +94,7 @@ export async function POST(req: NextRequest) {
             Buffer.from(env.SHORTCUT_SECRET_SHA256, "hex"),
           )
         : token === env.SHORTCUT_SECRET);
+    if (plain && !shortcut) return error("Unauthorized", 401);
     if (
       !req.headers.get("content-type")?.startsWith("application/json") ||
       (!shortcut &&
@@ -246,7 +272,17 @@ export async function POST(req: NextRequest) {
         provenance: old.provenance,
       };
     } else if (op === "save") {
-      const data = shortcut ? b : b.data;
+      const shared = shortcut ? sharedInput(b.url) : null;
+      const data = shared
+        ? {
+            ...b,
+            url: shared.url,
+            notes: [shared.notes, b.caption, b.notes]
+              .filter((t) => typeof t === "string" && t.trim())
+              .join("\n")
+              .slice(0, 8000),
+          }
+        : b.data;
       item = create(
         { ...data, processing: data.title ? "Manual" : "Needs review" },
         user,
@@ -257,6 +293,8 @@ export async function POST(req: NextRequest) {
           ? "Import"
           : "Manual";
     } else return error("Unsupported action");
+    if (op === "save" || (op === "edit" && old && old.notes !== item.notes))
+      item = extract(item);
     if (db) {
       const table = db.from("content_items");
       const result = old

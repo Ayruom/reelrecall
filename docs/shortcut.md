@@ -18,3 +18,7 @@ curl -sS "$HOST/api/data" -H "Authorization: Bearer $SHORTCUT_SECRET" \
 ```
 
 For production, set SHORTCUT_SECRET_SHA256 to the SHA-256 hex digest of the exact token without any trailing newline or Bearer prefix. Leave SHORTCUT_SECRET unset on the server. The digest takes precedence. Only the private Shortcut should store the original random token.
+
+### Recipe capture
+
+Use /api/data?reply=text for a short confirmation. Share the reel URL and recipe text together as a single string in the url field. English ingredient lists and method sections are parsed on save. A link alone provides no recipe text. ReelRecall does not fetch the video. Open Edit and paste the caption or choose Read recipe from screenshots. Recognition runs locally and only the resulting text and recipe fields are saved. Check quantities and steps before cooking.

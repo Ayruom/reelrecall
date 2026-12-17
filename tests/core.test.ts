@@ -163,3 +163,32 @@ it.each([true, false])(
     }
   },
 );
+
+import { sharedInput, extract } from "../lib/capture";
+const caption =
+  "Anda Garlic Bread Recipe\nIngredients:\n2 eggs\n1 tbsp butter\nMethod:\n1. Beat eggs.\n2. Toast bread.";
+it("parses shared text and link without following links", () => {
+  const data = sharedInput(caption + "\n" + url);
+  expect(data.url).toBe(url);
+  const result = extract(create(data, "user"));
+  expect(result.title).toBe("Anda Garlic Bread");
+  expect(result.category).toBe("Recipes");
+  expect(result.details.ingredients).toBe("2 eggs\n1 tbsp butter");
+  expect(result.details.steps).toBe("Beat eggs.\nToast bread.");
+});
+it("keeps URL-only saves unclassified", () =>
+  expect(extract(create({ url }, "user")).category).toBe("Other"));
+it("keeps manual corrections", () =>
+  expect(
+    extract(
+      create(
+        { url, title: "Eggs", notes: caption, details: { steps: "Manual" } },
+        "user",
+      ),
+    ).details.steps,
+  ).toBe("Manual"));
+it("leaves missing instructions empty", () =>
+  expect(
+    extract(create({ url, notes: "Soup\nIngredients: salt, water" }, "user"))
+      .details.steps,
+  ).toBeUndefined());
