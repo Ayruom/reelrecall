@@ -4,7 +4,7 @@ One Next.js application keeps the prototype small. The React client in app/page.
 
 ## Data
 
-lib/core.ts defines a versioned ContentItem. The original HTTPS URL survives normalization. Instagram reel, reels, tv and p paths share a shortcode key. No URL is fetched. Private links and deleted posts may be impossible to reopen. Redirect-style share links are unsupported. Implement SourceAdapter.parse for a future source, then update link validation and creation together.
+lib/core.ts defines a versioned ContentItem. The original HTTPS URL survives normalization. Instagram reel, reels, tv and p paths share a shortcode key. Only owner Shortcut saves request the canonical public link preview when text is missing. See shortcut.md for optional licensed media processing. Private links and deleted posts may be impossible to reopen. Redirect-style share links are unsupported. Implement SourceAdapter.parse for a future source, then update link validation and creation together.
 
 Supabase stores the item document in content_items.body with generated category and canonical columns. The unique owner/canonical constraint handles concurrent captures. The database trigger maintains tag and collection relationships, item activity, snooze timestamps and the latest processing state. A save currently belongs to one named collection. Profile rows appear on first save. User preferences hold recurring reminder settings. Deleting an auth user cascades through their data. Removing one save can leave historical events and unused names until account deletion.
 

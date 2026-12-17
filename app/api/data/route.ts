@@ -1,3 +1,5 @@
+import { enrich } from "../../../lib/enrich";
+export const maxDuration = 60;
 import { extract, sharedInput } from "../../../lib/capture";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
@@ -306,7 +308,47 @@ async function handle(req: NextRequest, plain: boolean) {
             .select("id")
             .single()
         : await table.insert({ body: item, user_id: user, id: item.id });
-      if (result.error?.code === "23505") throw Error("Duplicate link");
+      const duplicate = result.error?.code === "23505";
+      if (shortcut && (duplicate || !result.error)) {
+        // Persist first. On re-share only retry untouched, blank Shortcut captures.
+        if (duplicate) {
+          const previous = await table
+            .select("body")
+            .eq("user_id", user)
+            .eq("canonical", item.canonical)
+            .maybeSingle();
+          const row = previous.data?.body as Item | undefined;
+          if (
+            !row ||
+            row.provenance !== "Shortcut" ||
+            row.status !== "Saved" ||
+            row.title !== "Untitled reel" ||
+            row.notes ||
+            row.category !== "Other" ||
+            row.modified !== row.created
+          )
+            throw Error("Duplicate link");
+          item = row;
+        }
+        try {
+          limit(user + "preview", 12);
+          const next = await enrich(item);
+          if (next !== item) {
+            next.modified = Date.now();
+            const saved = await table
+              .update({ body: next })
+              .eq("user_id", user)
+              .eq("id", item.id)
+              .eq("body->>modified", String(item.modified))
+              .select("id")
+              .single();
+            if (!saved.error) return ok(next);
+          }
+        } catch {
+          /* The initial link remains usable when enrichment is unavailable. */
+        }
+      }
+      if (duplicate) throw Error("Duplicate link");
       if (result.error) throw result.error;
     } else
       await local((s) => {

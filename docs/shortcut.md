@@ -22,3 +22,9 @@ For production, set SHORTCUT_SECRET_SHA256 to the SHA-256 hex digest of the exac
 ### Recipe capture
 
 Use /api/data?reply=text for a short confirmation. Share the reel URL and recipe text together as a single string in the url field. English ingredient lists and method sections are parsed on save. A link alone provides no recipe text. ReelRecall does not fetch the video. Open Edit and paste the caption or choose Read recipe from screenshots. Recognition runs locally and only the resulting text and recipe fields are saved. Check quantities and steps before cooking.
+
+### Automatic enrichment for the owner's Shortcut
+
+After inserting the link, the server requests the canonical Instagram link preview once if there is no shared text. It uses only the Open Graph description, without cookies or redirects. If unavailable, the save stays incomplete. Re-sharing can retry an untouched blank save. Concurrent edits win.
+
+Optional media analysis requires an authorized source. Set RR_MEDIA_ORIGIN to a trusted HTTPS service with GET /reels/{shortcode} returning licensed MP4, WebM, MPEG audio, MP4 audio or WAV below 13 MiB. RR_MEDIA_KEY authenticates this request as a bearer token. With RR_GEMINI_KEY also configured, media and caption are sent to Google Gemini for multilingual speech, frame and text analysis. Only enable for content cleared for this transfer and use an unbilled project to avoid charges. No media resolver or Google credentials are supplied. Missing inputs, quota limits and provider errors retain the caption result. Review the recipe before use.

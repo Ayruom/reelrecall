@@ -192,3 +192,70 @@ it("leaves missing instructions empty", () =>
     extract(create({ url, notes: "Soup\nIngredients: salt, water" }, "user"))
       .details.steps,
   ).toBeUndefined());
+
+import { enrich, previewCaption } from "../lib/enrich";
+it("reads a public recipe preview without inventing steps from hashtags", async () => {
+  const html =
+    '<meta property="og:description" content="16K likes, 149 comments - cook on December 13, 2026: &quot;Anda Fried Rice Recipe ASMR\n#EggRecipes &#064;Cook&quot;. " />';
+  expect(previewCaption("<html>Login</html>")).toBeUndefined();
+  const f = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      new Response(html, { headers: { "Content-Type": "text/html" } }),
+    );
+  try {
+    const result = await enrich(create({ url }, "test"));
+    expect(result).toMatchObject({
+      title: "Anda Fried Rice",
+      category: "Recipes",
+      creator: "@cook",
+      details: {},
+    });
+    expect(result.details.steps).toBeUndefined();
+    expect(f.mock.calls[0][0]).toBe("https://www.instagram.com/reel/abc/");
+  } finally {
+    f.mockRestore();
+  }
+});
+it("merges multilingual media results without replacing saved amounts", async () => {
+  vi.stubEnv("RR_MEDIA_ORIGIN", "https://example.org");
+  vi.stubEnv("RR_MEDIA_KEY", "test");
+  vi.stubEnv("RR_GEMINI_KEY", "test");
+  const f = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(
+      new Response("fixture", { headers: { "Content-Type": "video/mp4" } }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  text: JSON.stringify({
+                    title: "Rice",
+                    details: { ingredients: "rice", steps: "Cook rice." },
+                  }),
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+  try {
+    const row = create(
+      { url, notes: "चावल", details: { ingredients: "1 cup rice" } },
+      "test",
+    );
+    expect(await enrich(row)).toMatchObject({
+      title: "Rice",
+      details: { ingredients: "1 cup rice", steps: "Cook rice." },
+    });
+    expect(f).toHaveBeenCalledTimes(2);
+  } finally {
+    f.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
